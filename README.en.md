@@ -7,6 +7,10 @@
 
 Put a wireless button on the fridge. When you lose your iPhone, press it once to send a Critical Alert through Bark. The button runs on a coin cell. Only the ESP32 hub needs continuous power and Wi-Fi. Once paired, it works with your computer off and the dashboard closed.
 
+<p align="center">
+  <img src="assets/hardware.jpg" width="420" alt="A 433 MHz wireless button above an ATOM Lite connected by a Grove cable to the RF433R receiver on the right">
+</p>
+
 ```text
 Button ──433.92 MHz──▶ RF433R ──GPIO 32──▶ ATOM Lite
                                                │

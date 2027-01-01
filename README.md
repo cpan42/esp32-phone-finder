@@ -7,6 +7,10 @@
 
 把按钮贴在冰箱门边。找不到手机时按一下，已绑定的 iPhone 就会收到 Bark 重要警告。按钮用纽扣电池，只有接收主机需要常供电和 Wi-Fi。日常使用无需打开网页或保持电脑在线。
 
+<p align="center">
+  <img src="assets/hardware.jpg" width="420" alt="上方是 433 MHz 无线按钮，左下方的 ATOM Lite 通过 Grove 线连接右侧的 RF433R 接收器">
+</p>
+
 ```text
 无线按钮 ──433.92 MHz──▶ RF433R ──GPIO 32──▶ ATOM Lite
                                               │
