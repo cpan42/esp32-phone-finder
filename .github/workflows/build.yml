@@ -6,17 +6,20 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - name: Run receiver and UI tests
+      - name: Test pairing, UI, USB setup and diagnostics
         run: |
+          bash -n scripts/flash.sh
           g++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/receiver.cpp -o /tmp/receiver
           /tmp/receiver
           node tests/ui.cjs
+          python3 -B tests/usb_wifi.py
+          python3 -B tests/diagnose.py
       - name: Compile for ATOM Lite
         run: bash scripts/flash.sh --build-only
