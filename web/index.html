@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>寻机 · Phone Finder</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#17253b;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main,header{width:min(880px,92vw);margin:auto}header,.row,.actions,.brand{display:flex;align-items:center;gap:12px}
+header,.row{justify-content:space-between}header{height:80px}.brand{font-size:20px;font-weight:750;letter-spacing:.4px}
+svg{height:21px;width:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.brand svg{background:#f66b3e;color:white;border-radius:12px;width:36px;height:36px;padding:5px}
+small,.sub,footer{color:#697688;font-size:13px}h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:18px;overflow-wrap:anywhere}
+.panel,article,dialog{padding:24px;background:white;border:1px solid #e0e4ea;border-radius:20px}
+.panel{padding:28px;background:#17263d;color:white;border:none;position:relative;overflow:hidden}
+.panel small{color:#b4c3d8}.panel h1{margin-top:5px;overflow-wrap:anywhere}
+.live{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600}
+.live:before{content:'';width:9px;height:9px;background:#30da9e;border-radius:50%;box-shadow:0 0 0 4px #30da9e25}
+.off:before{background:#ff965e;box-shadow:none}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;border-top:1px solid #ffffff20;margin-top:22px;padding-top:18px}
+.metrics b{display:block;font-size:16px;font-weight:550;font-variant-numeric:tabular-nums}
+.heading{margin:32px 0 16px}button,input{font:inherit;border:none;border-radius:11px;min-height:43px;padding:10px 15px}
+button{cursor:pointer;color:#23364e;background:#edf1f6;font-weight:600;font-size:14px}
+button:hover{filter:brightness(.95)}button:disabled{opacity:.5;cursor:default}.primary{background:#225bc4;color:white}.plain{background:none;color:#52647c}.danger{color:#ad3727}
+#list{display:grid;grid-template-columns:1fr 1fr;gap:16px}.icon{display:grid;place-items:center;width:43px;height:48px;border-radius:13px;background:#f0f4fd;color:#225bc4;flex-shrink:0}
+.icon svg{width:26px;height:26px}.info{display:flex;align-items:center;gap:12px;flex:1;min-width:0}.green{color:#167354}
+.result{margin:22px 0 16px;border-top:1px solid #edf0f4;padding-top:16px;font-size:14px}.actions{gap:8px;flex-wrap:wrap}
+#pair,#notice,#lost{background:#fff0df;color:#90401e;padding:15px 18px;border-radius:14px;margin:14px 0;overflow-wrap:anywhere}
+#notice{background:#e5edff;color:#214c97}#empty{text-align:center;padding:36px 12px}#empty h2{margin-bottom:8px}
+label{display:block;margin:18px 0;font-weight:550}input{display:block;width:100%;border:1px solid #cfd7e3;margin-top:6px;min-height:48px;font-size:16px;font-weight:400}
+dialog,#wifi{color:#17253b;width:min(420px,92vw);margin:auto}dialog::backdrop{background:#0f1b3070}dialog .actions{justify-content:flex-end;margin-top:22px}
+footer{padding:26px 0 40px;text-align:center}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#17263d;color:white;border-radius:14px;padding:12px 18px;min-width:200px;text-align:center;z-index:3}
+[hidden]{display:none!important}
+@media(max-width:680px){#list{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}header{height:68px}.panel,article{padding:20px}.metrics b{font-size:15px}.heading{margin-top:24px}.brand{font-size:18px}}
+</style>
+<header>
+  <div class="brand"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16"/></svg>寻机</div>
+  <small>ATOM Lite · RF433R</small>
+</header>
+<main>
+<p id="lost" hidden>无法连接主机，正在重试。请检查与主机的网络连接。</p>
+<p id="loading">正在连接主机…</p>
+<article id="wifi" hidden>
+  <h1>连接家庭 Wi-Fi</h1>
+  <p class="sub">请选择 2.4 GHz 网络。保存后主机会重启。</p>
+  <form id="network">
+    <label>网络名称<input required name="ssid" maxlength="32" autocapitalize="off" autocomplete="off"></label>
+    <label>Wi-Fi 密码<input name="pass" type="password" minlength="8" maxlength="63" autocomplete="off" placeholder="开放网络可留空"></label>
+    <button class="primary">保存并重启</button>
+  </form>
+  <p id="saved" hidden>请将手机连回家庭 Wi-Fi，再打开 <a href="http://phone-finder.local/">phone-finder.local</a>。如果主机无法联网，按住主机正面按钮重新上电即可再次配网。</p>
+</article>
+<div id="home" hidden>
+  <section class="panel">
+    <div class="row"><small>主机状态</small><span class="live" id="online"></span></div>
+    <h1 id="ssid"></h1>
+    <div class="metrics">
+      <div><small>局域网 IP</small><b id="ip"></b></div>
+      <div><small>Wi-Fi 信号</small><b id="rssi"></b></div>
+      <div><small>运行时间</small><b id="uptime"></b></div>
+      <div><small>最近无线信号</small><b id="rf"></b></div>
+    </div>
+  </section>
+  <div class="row heading"><h1>我的手机 <small id="count"></small></h1><button id="add" class="primary">＋ 添加手机</button></div>
+  <div class="row" id="pair" hidden><span id="hint"></span><button id="cancel">取消</button></div>
+  <p id="notice" hidden></p>
+  <article id="empty" hidden><h2>添加第一部手机</h2><p class="sub">填写 Bark Key 后，点击「配对按钮」，再按一下无线按钮。</p></article>
+  <div id="list"></div>
+  <footer>推送结果来自 Bark，无法确认手机是否在线或已响铃。</footer>
+</div>
+</main>
+<template id="card">
+  <article>
+    <div class="row">
+      <div class="info"><div class="icon"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18.5h4"/></svg></div>
+      <div><h2></h2><small></small></div></div>
+      <button class="plain danger" data-op="delete">删除</button>
+    </div>
+    <p class="result"></p>
+    <div class="actions"><button class="primary" data-op="test">测试响铃</button><button class="binding"></button></div>
+  </article>
+</template>
+<dialog id="modal">
+  <form id="device">
+    <h2>添加手机</h2>
+    <label>名称<input required name="name" maxlength="16" placeholder="例如，我的 iPhone" autocomplete="off"></label>
+    <label>Bark Key<input name="key" type="password" required maxlength="80" pattern="[A-Za-z0-9_\-]+" autocomplete="off"></label>
+    <p class="sub">只填写 api.day.app/ 后面的设备密钥，无需完整链接。请在 iPhone 上允许 Bark 发送重要警告。</p>
+    <p id="error" class="danger" role="alert"></p>
+    <div class="actions"><button type="button" class="plain" id="close">取消</button><button class="primary">添加手机</button></div>
+  </form>
+</dialog>
+<div id="toast" hidden role="status"></div>
+<script>
+const $=id=>document.getElementById(id)
+let current, timer, hideTimer, busy=false, stopped=false, version=0, signature=''
+const age=s=>s<60?s+' 秒':s<3600?Math.floor(s/60)+' 分钟':s<86400?Math.floor(s/3600)+' 小时':Math.floor(s/86400)+' 天'
+const result=p=>p.pending?'正在推送…':!p.result?'暂无推送记录':(p.result===200?'Bark 已受理':({'-1':'网络或 TLS 失败','-2':'Bark 响应异常','-3':'Wi-Fi 断开','-4':'队列已满'}[p.result]||'HTTP '+p.result))+' · '+age(p.age)+'前'
+function render(s){
+  current=s
+  $('lost').hidden=$('loading').hidden=true
+  $('wifi').hidden=!s.setup
+  $('home').hidden=s.setup
+  if(s.setup)return
+  const learning=s.learning>=0
+  $('online').textContent=s.online?'Wi-Fi 已连接':'离线'
+  $('online').classList.toggle('off',!s.online)
+  $('ssid').textContent=s.ssid
+  $('ip').textContent=s.ip
+  $('rssi').textContent=s.online?s.rssi+' dBm':'—'
+  $('uptime').textContent=age(s.uptime)
+  $('rf').textContent=s.rf<0?'尚未收到':age(s.rf)+'前'
+  $('count').textContent=s.phones.length+' / '+s.limit
+  $('add').disabled=learning||s.phones.length>=s.limit
+  $('empty').hidden=!!s.phones.length
+  $('pair').hidden=!learning
+  if(learning)$('hint').textContent='请按下「'+s.phones.find(p=>p.id===s.learning)?.name+'」的无线按钮 · '+s.seconds+' 秒'
+  $('notice').hidden=!s.notice
+  $('notice').textContent=s.notice
+  const key=JSON.stringify([s.revision,s.learning,s.phones.map(p=>[p.name,p.id,p.paired,p.pending])])
+  if(signature!==key){
+    signature=key
+    $('list').replaceChildren()
+    for(const p of s.phones){
+      const el=$('card').content.firstElementChild.cloneNode(true)
+      el.dataset.id=p.id
+      el.querySelector('h2').textContent=p.name
+      const status=el.querySelector('small')
+      status.textContent=p.paired?'按钮已配对':s.learning===p.id?'等待按钮…':'未配对'
+      status.classList.toggle('green',p.paired)
+      const bind=el.querySelector('.binding')
+      bind.textContent=p.paired?'解除绑定':'配对按钮'
+      bind.dataset.op=p.paired?'unbind':'pair'
+      el.querySelectorAll('button').forEach(b=>b.disabled=learning||p.pending)
+      $('list').append(el)
+    }
+  }
+  s.phones.forEach((p,i)=>$('list').children[i].querySelector('.result').textContent=result(p))
+}
+function toast(text){
+  $('toast').textContent=text
+  $('toast').hidden=false
+  clearTimeout(hideTimer)
+  hideTimer=setTimeout(()=>$('toast').hidden=true,3000)
+}
+async function poll(){
+  clearTimeout(timer)
+  const token=++version
+  try{
+    const response=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(6000)})
+    if(!response.ok)throw Error()
+    const s=await response.json()
+    if(token===version)render(s)
+  }catch{
+    if(token===version){$('lost').hidden=false;$('loading').hidden=true;$('home').inert=true}
+  }finally{
+    if(token===version&&!stopped){$('home').inert=!$('lost').hidden;timer=setTimeout(poll,current?.learning>=0?750:3000)}
+  }
+}
+async function change(op,args={}){
+  if(busy)return
+  busy=true
+  clearTimeout(timer)
+  ++version
+  try{
+    const response=await fetch('/api/change',{method:'POST',headers:{'X-Finder':'1'},
+      body:new URLSearchParams({op,revision:current.revision,...args}),signal:AbortSignal.timeout(10000)})
+    const text=await response.text()
+    if(!response.ok)throw Error(text||'操作失败')
+    if(op==='add')$('modal').close()
+    if(op==='wifi'){
+      stopped=true
+      $('network').reset()
+      $('network').hidden=true
+      $('saved').hidden=false
+    }
+    toast(text)
+  }catch(e){
+    const msg=e.message||'主机未响应'
+    if($('modal').open)$('error').textContent=msg
+    else toast(msg)
+  }finally{
+    busy=false
+    if(!stopped)poll()
+  }
+}
+$('add').onclick=()=>{$('error').textContent='';$('modal').showModal()}
+$('close').onclick=()=>$('modal').close()
+$('modal').onclose=()=>$('device').reset()
+$('cancel').onclick=()=>change('cancel')
+$('list').onclick=e=>{
+  const op=e.target.dataset.op
+  if(!op)return
+  const id=Number(e.target.closest('article').dataset.id)
+  const name=current.phones.find(p=>p.id===id).name
+  const question={delete:'删除手机及其按钮绑定',unbind:'解除无线按钮绑定',test:'发送重要警告，手机可能以最大音量响铃'}[op]
+  if(!question||confirm('「'+name+'」'+question+'？'))change(op,{id})
+}
+for(const [form,op] of [['network','wifi'],['device','add']]){
+  $(form).onsubmit=e=>{e.preventDefault();change(op,Object.fromEntries(new FormData(e.target)))}
+}
+poll()
+</script>
+</html>

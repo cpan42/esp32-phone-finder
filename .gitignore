@@ -1,0 +1,15 @@
+.pio/
+.venv/
+.vscode/
+.DS_Store
+.env*
+include/secrets.h
+include/ui.generated.h
+*.bundle
+*.log
+# Local reference materials (not for publication)
+/*.HEIC
+/截屏*.png
+/bark 找手机esp32.md
+/publish.command
+/preview.html
