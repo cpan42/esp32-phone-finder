@@ -1,14 +1,19 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>寻机 · Phone Finder</title>
+<title data-i18n>ESP32 Phone Finder</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#17253b;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
 main,header{width:min(880px,92vw);margin:auto}header,.row,.actions,.brand{display:flex;align-items:center;gap:12px}
 header,.row{justify-content:space-between}header{height:80px}.brand{font-size:20px;font-weight:750;letter-spacing:.4px}
 svg{height:21px;width:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
-.brand svg{background:#f66b3e;color:white;border-radius:12px;width:36px;height:36px;padding:5px}
+.brand img{width:38px;height:38px}
+#language{background:white;color:#225bc4;border:1px solid #d9e1ec;padding:6px 12px}
+@media(max-width:520px){header small{display:none}.heading h1{font-size:19px}.heading button{padding:8px 10px}}
+#cancel,#rescan{flex-shrink:0}
+#list article,.info>div{min-width:0}
+#toast{width:max-content;max-width:92vw;overflow-wrap:anywhere}
 small,.sub,footer{color:#697688;font-size:13px}h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:18px;overflow-wrap:anywhere}
 .panel,article,dialog{padding:24px;background:white;border:1px solid #e0e4ea;border-radius:20px}
 .panel{padding:28px;background:#17263d;color:white;border:none;position:relative;overflow:hidden}
@@ -48,52 +53,52 @@ footer{padding:26px 0 40px;text-align:center}#toast{position:fixed;bottom:24px;l
 #passwordBox button{flex-shrink:0}
 </style>
 <header>
-  <div class="brand"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16"/></svg>寻机</div>
-  <small>ATOM Lite · RF433R</small>
+  <div class="brand"><img src="../assets/icon.svg" alt=""><span data-i18n>Phone Finder</span></div>
+  <div class="row"><small>ATOM Lite · RF433R</small><button type="button" id="language"></button></div>
 </header>
 <main>
-<p id="lost" hidden>无法连接主机，正在重试。请检查与主机的网络连接。</p>
-<p id="loading">正在连接主机…</p>
+<p id="lost" hidden></p>
+<p id="loading" data-i18n>Connecting to the hub…</p>
 <article id="wifi" hidden>
-  <h1 id="wifiTitle">连接家庭 Wi-Fi</h1>
-  <p class="sub" id="wifiIntro">请保持手机连接主机热点，直到主机获得 IP。</p>
+  <h1 id="wifiTitle"></h1>
+  <p class="sub" id="wifiIntro" data-i18n>Stay connected to the hub’s hotspot until it gets an IP address.</p>
   <p id="progress" role="status" hidden></p>
   <p id="wifiError" role="alert" hidden></p>
   <form id="network">
-    <div class="row"><b>附近的 2.4 GHz 网络</b><button type="button" class="plain" id="rescan">重新扫描</button></div>
+    <div class="row"><b data-i18n>Nearby 2.4 GHz networks</b><button type="button" class="plain" id="rescan" data-i18n>Rescan</button></div>
     <div id="nearby"></div>
-    <button class="plain" type="button" id="other">其他网络…</button>
-    <label id="custom" hidden>网络名称<input id="customName" maxlength="32" autocapitalize="off" autocorrect="off" autocomplete="off"></label>
+    <button class="plain" type="button" id="other" data-i18n>Other network…</button>
+    <label id="custom" hidden><span data-i18n>Network name</span><input id="customName" maxlength="32" autocapitalize="off" autocorrect="off" autocomplete="off"></label>
     <div id="credentials" hidden>
-      <label id="secret">Wi-Fi 密码<span id="passwordBox"><input id="wifiPass" name="pass" type="password" minlength="8" maxlength="63" autocomplete="off"><button id="reveal" class="plain" type="button">显示</button></span></label>
-      <button class="primary" id="join">连接 Wi-Fi</button>
+      <label id="secret"><span data-i18n>Wi-Fi password</span><span id="passwordBox"><input id="wifiPass" name="pass" type="password" minlength="8" maxlength="63" autocomplete="off"><button id="reveal" class="plain" type="button"></button></span></label>
+      <button class="primary" id="join" data-i18n>Connect</button>
     </div>
   </form>
   <div id="saved" hidden>
     <p id="connectedTo"></p>
-    <p>请将手机连回同一个家庭网络，然后打开下方地址。</p>
+    <p data-i18n>Reconnect your phone to the same home network, then open the address below.</p>
     <a id="direct" class="primary"></a>
-    <small>备用地址</small>
+    <small data-i18n>Alternative address</small>
     <a href="http://phone-finder.local/">phone-finder.local</a>
   </div>
 </article>
 <div id="home" hidden>
   <section class="panel">
-    <div class="row"><small>主机状态</small><span class="live" id="online"></span></div>
+    <div class="row"><small data-i18n>Hub status</small><span class="live" id="online"></span></div>
     <h1 id="ssid"></h1>
     <div class="metrics">
-      <div><small>局域网 IP</small><b id="ip"></b></div>
-      <div><small>Wi-Fi 信号</small><b id="rssi"></b></div>
-      <div><small>运行时间</small><b id="uptime"></b></div>
-      <div><small>最近无线信号</small><b id="rf"></b></div>
+      <div><small data-i18n>Local IP</small><b id="ip"></b></div>
+      <div><small data-i18n>Wi-Fi signal</small><b id="rssi"></b></div>
+      <div><small data-i18n>Uptime</small><b id="uptime"></b></div>
+      <div><small data-i18n>Last RF signal</small><b id="rf"></b></div>
     </div>
   </section>
-  <div class="row heading"><h1>我的手机 <small id="count"></small></h1><button id="add" class="primary">＋ 添加手机</button></div>
-  <div class="row" id="pair" hidden><span id="hint"></span><button id="cancel">取消</button></div>
+  <div class="row heading"><h1><span data-i18n>My phones</span> <small id="count"></small></h1><button id="add" class="primary" data-i18n>＋ Add phone</button></div>
+  <div class="row" id="pair" hidden><span id="hint"></span><button id="cancel" data-i18n>Cancel</button></div>
   <p id="notice" hidden></p>
-  <article id="empty" hidden><h2>添加第一部手机</h2><p class="sub">填写 Bark Key 后，点击「配对按钮」，再按一下无线按钮。</p></article>
+  <article id="empty" hidden><h2 data-i18n>Add your first phone</h2><p class="sub" data-i18n>Enter your Bark key, select “Pair button”, then press the wireless button.</p></article>
   <div id="list"></div>
-  <footer>推送结果来自 Bark，无法确认手机是否在线或已响铃。</footer>
+  <footer data-i18n>Bark reports request status only. It cannot confirm whether the phone is online or rang.</footer>
 </div>
 </main>
 <template id="card">
@@ -101,28 +106,79 @@ footer{padding:26px 0 40px;text-align:center}#toast{position:fixed;bottom:24px;l
     <div class="row">
       <div class="info"><div class="icon"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18.5h4"/></svg></div>
       <div><h2></h2><small></small></div></div>
-      <button class="plain danger" data-op="delete">删除</button>
+      <button class="plain danger" data-op="delete" data-i18n>Delete</button>
     </div>
     <p class="result"></p>
-    <div class="actions"><button class="primary" data-op="test">测试响铃</button><button class="binding"></button></div>
+    <div class="actions"><button class="primary" data-op="test" data-i18n>Test ring</button><button class="binding"></button></div>
   </article>
 </template>
 <dialog id="modal">
   <form id="device">
-    <h2>添加手机</h2>
-    <label>名称<input required name="name" maxlength="16" placeholder="例如，我的 iPhone" autocomplete="off"></label>
-    <label>Bark Key<input name="key" type="password" required maxlength="80" pattern="[A-Za-z0-9_\-]+" autocomplete="off"></label>
-    <p class="sub">只填写 api.day.app/ 后面的设备密钥，无需完整链接。请在 iPhone 上允许 Bark 发送重要警告。</p>
+    <h2 data-i18n>Add phone</h2>
+    <label><span data-i18n>Name</span><input required name="name" maxlength="16" id="phoneName" autocomplete="off"></label>
+    <label><span data-i18n>Bark key</span><input name="key" type="password" required maxlength="80" pattern="[A-Za-z0-9_\-]+" autocomplete="off"></label>
+    <p class="sub" data-i18n>Enter only the device key after api.day.app/. Allow Critical Alerts for Bark on your iPhone.</p>
     <p id="error" class="danger" role="alert"></p>
-    <div class="actions"><button type="button" class="plain" id="close">取消</button><button class="primary">添加手机</button></div>
+    <div class="actions"><button type="button" class="plain" id="close" data-i18n>Cancel</button><button class="primary" data-i18n>Add phone</button></div>
   </form>
 </dialog>
 <div id="toast" hidden role="status"></div>
 <script>
 const $=id=>document.getElementById(id)
 let current, timer, hideTimer, busy=false, stopped=false, version=0, signature=''
-const age=s=>s<60?s+' 秒':s<3600?Math.floor(s/60)+' 分钟':s<86400?Math.floor(s/3600)+' 小时':Math.floor(s/86400)+' 天'
-const result=p=>p.pending?'正在推送…':!p.result?'暂无推送记录':(p.result===200?'Bark 已受理':({'-1':'网络或 TLS 失败','-2':'Bark 响应异常','-3':'Wi-Fi 断开','-4':'队列已满'}[p.result]||'HTTP '+p.result))+' · '+age(p.age)+'前'
+// English is the source language for both the page and firmware responses.
+const zh=/* translations */{}
+const languageKey='phone-finder.language'
+function initialLanguage(){
+  try{
+    const saved=localStorage.getItem(languageKey)
+    if(saved==='en'||saved==='zh')return saved
+  }catch{} // Storage may be unavailable in a private window.
+  return /^en\b/i.test(navigator.language)?'en':'zh'
+}
+let language=initialLanguage()
+function t(text,values={}){
+  const format=language==='zh'&&Object.hasOwn(zh,text)?zh[text]:text
+  return format.replace(/\{(\w+)\}/g,(_,key)=>values[key]??'')
+}
+function localize(root){
+  for(const el of root.querySelectorAll('[data-i18n]')){
+    if(!el.dataset.i18n)el.dataset.i18n=el.textContent
+    el.textContent=t(el.dataset.i18n)
+  }
+}
+function showLanguage(){
+  document.documentElement.lang=language==='en'?'en':'zh-CN'
+  $('language').lang=language==='en'?'zh-CN':'en'
+  $('language').textContent=language==='en'?zh.Chinese:'English'
+  localize(document)
+  $('phoneName').placeholder=t('e.g. My iPhone')
+  $('reveal').textContent=t($('wifiPass').type==='text'?'Hide':'Show')
+  for(const id of ['toast','error'])$(id).textContent=t($(id).dataset.message||'')
+  const lost=!$('lost').hidden
+  signature=scanKey=null
+  if(current)render(current)
+  if(lost)showLost()
+}
+$('language').onclick=()=>{
+  language=language==='en'?'zh':'en'
+  try{localStorage.setItem(languageKey,language)}catch{}
+  showLanguage()
+}
+function age(s){
+  if(s<60)return t('{s} s',{s})
+  if(s<3600)return t('{s} min',{s:Math.floor(s/60)})
+  if(s<86400)return t('{s} h',{s:Math.floor(s/3600)})
+  return t('{s} d',{s:Math.floor(s/86400)})
+}
+const ago=s=>t('{duration} ago',{duration:age(s)})
+function result(p){
+  if(p.pending)return t('Sending…')
+  if(!p.result)return t('No notifications yet')
+  const status={200:'Accepted by Bark','-1':'Network or TLS failure','-2':'Invalid Bark response',
+                '-3':'Wi-Fi disconnected','-4':'Queue full'}
+  return t(status[p.result]||'HTTP '+p.result)+' · '+ago(p.age)
+}
 let selected=null, scanKey=null
 function choose(item){
   selected=item
@@ -133,7 +189,7 @@ function choose(item){
   $('wifiPass').value=''
   $('wifiPass').required=!!item&&!item.open
   $('wifiPass').type='password'
-  $('reveal').textContent='显示'
+  $('reveal').textContent=t('Show')
   for(const button of $('nearby').children)
     button.setAttribute('aria-pressed',String(button.dataset.ssid===item?.ssid))
   if(!item)$('customName').focus()
@@ -143,16 +199,18 @@ function renderSetup(s){
   const joining=s.phase==='joining', scanning=s.phase==='scanning'
   $('network').hidden=done||joining
   $('saved').hidden=!done
-  $('wifiTitle').textContent=done?'主机已连上 Wi-Fi':'连接家庭 Wi-Fi'
+  $('wifiTitle').textContent=t(done?'Hub connected to Wi-Fi':'Connect to home Wi-Fi')
   $('wifiIntro').hidden=done
   $('wifiError').hidden=!s.error
-  $('wifiError').textContent=s.error||''
+  $('wifiError').textContent=t(s.error||'')+(s.scanDetail?' ('+s.scanDetail+')':'')
   $('progress').hidden=!joining&&!scanning
-  $('progress').textContent=joining?'正在连接「'+s.target+'」，等待路由器分配 IP…':'主机正在扫描附近的网络…'
+  $('progress').textContent=joining
+    ?t('Connecting to “{name}” and waiting for an IP address…',{name:s.target})
+    :t('Scanning for networks…')
   $('rescan').disabled=$('join').disabled=scanning||joining
   if(done){
     $('wifiPass').value=''
-    $('connectedTo').textContent='已连接「'+s.target+'」。'
+    $('connectedTo').textContent=t('Connected to “{name}”.',{name:s.target})
     $('direct').textContent='http://'+s.address+'/'
     $('direct').href=$('direct').textContent
     stopped=true
@@ -170,7 +228,7 @@ function renderSetup(s){
     button.setAttribute('aria-pressed',String(item.ssid===selected?.ssid))
     const name=document.createElement('span'), strength=document.createElement('small')
     name.textContent=item.ssid
-    strength.textContent=(item.open?'开放 · ':'')+(item.rssi>=-60?'信号强':item.rssi>=-75?'信号中':'信号弱')
+    strength.textContent=(item.open?t('Open · '):'')+t(item.rssi>=-60?'Strong':item.rssi>=-75?'Fair':'Weak')
     button.append(name,strength)
     button.onclick=()=>choose(item)
     $('nearby').append(button)
@@ -178,7 +236,7 @@ function renderSetup(s){
   if(!networks.length&&!scanning){
     const tip=document.createElement('p')
     tip.className='sub'
-    tip.textContent='未发现网络。请靠近路由器重试，或选择其他网络。'
+    tip.textContent=t('No networks found. Move closer to the router or choose “Other network”.')
     $('nearby').append(tip)
   }
 }
@@ -189,33 +247,36 @@ function render(s){
   $('home').hidden=s.setup
   if(s.setup)return renderSetup(s)
   const learning=s.learning>=0
-  $('online').textContent=s.online?'Wi-Fi 已连接':'离线'
+  $('online').textContent=t(s.online?'Wi-Fi connected':'Offline')
   $('online').classList.toggle('off',!s.online)
   $('ssid').textContent=s.ssid
   $('ip').textContent=s.ip
   $('rssi').textContent=s.online?s.rssi+' dBm':'—'
   $('uptime').textContent=age(s.uptime)
-  $('rf').textContent=s.rf<0?'尚未收到':age(s.rf)+'前'
+  $('rf').textContent=s.rf<0?t('None yet'):ago(s.rf)
   $('count').textContent=s.phones.length+' / '+s.limit
   $('add').disabled=learning||s.phones.length>=s.limit
   $('empty').hidden=!!s.phones.length
   $('pair').hidden=!learning
-  if(learning)$('hint').textContent='请按下「'+s.phones.find(p=>p.id===s.learning)?.name+'」的无线按钮 · '+s.seconds+' 秒'
+  if(learning)$('hint').textContent=t('Press the wireless button for “{name}” · {seconds} s',{
+    name:s.phones.find(p=>p.id===s.learning)?.name,seconds:s.seconds
+  })
   $('notice').hidden=!s.notice
-  $('notice').textContent=s.notice
+  $('notice').textContent=s.pairedName?t('Button paired with “{name}”.',{name:s.pairedName}):t(s.notice||'')
   const key=JSON.stringify([s.revision,s.learning,s.phones.map(p=>[p.name,p.id,p.paired,p.pending])])
   if(signature!==key){
     signature=key
     $('list').replaceChildren()
     for(const p of s.phones){
       const el=$('card').content.firstElementChild.cloneNode(true)
+      localize(el)
       el.dataset.id=p.id
       el.querySelector('h2').textContent=p.name
       const status=el.querySelector('small')
-      status.textContent=p.paired?'按钮已配对':s.learning===p.id?'等待按钮…':'未配对'
+      status.textContent=t(p.paired?'Button paired':s.learning===p.id?'Waiting for button…':'Not paired')
       status.classList.toggle('green',p.paired)
       const bind=el.querySelector('.binding')
-      bind.textContent=p.paired?'解除绑定':'配对按钮'
+      bind.textContent=t(p.paired?'Unpair':'Pair button')
       bind.dataset.op=p.paired?'unbind':'pair'
       el.querySelectorAll('button').forEach(b=>b.disabled=learning||p.pending)
       $('list').append(el)
@@ -224,10 +285,19 @@ function render(s){
   s.phones.forEach((p,i)=>$('list').children[i].querySelector('.result').textContent=result(p))
 }
 function toast(text){
-  $('toast').textContent=text
+  $('toast').dataset.message=text
+  $('toast').textContent=t(text)
   $('toast').hidden=false
   clearTimeout(hideTimer)
   hideTimer=setTimeout(()=>$('toast').hidden=true,3000)
+}
+function showLost(){
+  $('lost').textContent=current?.setup
+    ?t('Connection lost. Stay on the “{ap}” hotspot. If the LED is green, check the serial log for the IP address.',{ap:current.ap})
+    :t('Cannot reach the hub. Check your connection. Retrying…')
+  $('lost').hidden=false
+  $('loading').hidden=true
+  $('home').inert=true
 }
 async function poll(){
   clearTimeout(timer)
@@ -238,9 +308,7 @@ async function poll(){
     const s=await response.json()
     if(token===version)render(s)
   }catch{
-    if(token===version){
-      if(current?.setup)$('lost').textContent='与主机失去连接。请确认手机仍连接 '+current.ap+' 热点。若主机已亮绿灯，请查看串口中的 IP。'
-      $('lost').hidden=false;$('loading').hidden=true;$('home').inert=true}
+    if(token===version)showLost()
   }finally{
     if(token===version&&!stopped){$('home').inert=!$('lost').hidden;timer=setTimeout(poll,current?.setup||current?.learning>=0?900:3000)}
   }
@@ -250,25 +318,27 @@ async function change(op,args={}){
   busy=true
   clearTimeout(timer)
   ++version
+  let failure='The hub did not respond.'
   try{
     const response=await fetch('/api/change',{method:'POST',headers:{'X-Finder':'1'},
       body:new URLSearchParams({op,revision:current.revision,...args}),signal:AbortSignal.timeout(10000)})
     const text=await response.text()
-    if(!response.ok)throw Error(text||'操作失败')
+    if(!response.ok){failure=text||'Action failed.';throw Error(failure)}
     if(op==='add')$('modal').close()
-    if(op==='wifi')renderSetup({phase:'joining',target:args.ssid})
-    else if(op==='scan')renderSetup({phase:'scanning'})
+    if(op==='wifi')render({...current,phase:'joining',target:args.ssid,error:''})
+    else if(op==='scan')render({...current,phase:'scanning',networks:[],error:''})
     else toast(text)
-  }catch(e){
-    const msg=e.message||'主机未响应'
-    if($('modal').open)$('error').textContent=msg
-    else toast(msg)
+  }catch{
+    if($('modal').open){
+      $('error').dataset.message=failure
+      $('error').textContent=t(failure)
+    }else toast(failure)
   }finally{
     busy=false
     if(!stopped)poll()
   }
 }
-$('add').onclick=()=>{$('error').textContent='';$('modal').showModal()}
+$('add').onclick=()=>{$('error').dataset.message=$('error').textContent='';$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
 $('modal').onclose=()=>$('device').reset()
 $('cancel').onclick=()=>change('cancel')
@@ -277,8 +347,12 @@ $('list').onclick=e=>{
   if(!op)return
   const id=Number(e.target.closest('article').dataset.id)
   const name=current.phones.find(p=>p.id===id).name
-  const question={delete:'删除手机及其按钮绑定',unbind:'解除无线按钮绑定',test:'发送重要警告，手机可能以最大音量响铃'}[op]
-  if(!question||confirm('「'+name+'」'+question+'？'))change(op,{id})
+  const question={
+    delete:'Delete “{name}” and its button pairing?',
+    unbind:'Unpair the button for “{name}”?',
+    test:'Send a Critical Alert to “{name}”? The phone may ring at full volume.'
+  }[op]
+  if(!question||confirm(t(question,{name})))change(op,{id})
 }
 $('rescan').onclick=()=>{
   if(busy)return
@@ -293,13 +367,14 @@ $('other').onclick=()=>choose(null)
 $('reveal').onclick=()=>{
   const show=$('wifiPass').type==='password'
   $('wifiPass').type=show?'text':'password'
-  $('reveal').textContent=show?'隐藏':'显示'
+  $('reveal').textContent=t(show?'Hide':'Show')
 }
 $('network').onsubmit=e=>{
   e.preventDefault()
   change('wifi',{ssid:selected?.ssid??$('customName').value,pass:$('wifiPass').value})
 }
 $('device').onsubmit=e=>{e.preventDefault();change('add',Object.fromEntries(new FormData(e.target)))}
+showLanguage()
 poll()
 </script>
 </html>

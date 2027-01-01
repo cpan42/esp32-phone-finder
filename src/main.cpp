@@ -21,7 +21,7 @@ Adafruit_NeoPixel led(1, ledPin, NEO_GRB + NEO_KHZ800);
 RCSwitch radio;
 Directory directory = {};
 Receiver receiver;
-String password, notice;
+String password, notice, pairedName;
 WifiSetup wifi(prefs);
 uint32_t revision = 1;
 uint32_t lastSignal = 0, lastFlash = 0;
@@ -92,7 +92,7 @@ bool save(int id, Phone phone) {
     return true;
 }
 void checkRadio() {
-    if (receiver.expire(millis())) notice = "配对超时，请重试";
+    if (receiver.expire(millis())) notice = "Pairing timed out. Try again.";
     if (!radio.available()) return;
     uint32_t code = radio.getReceivedValue();
     unsigned bits = radio.getReceivedBitlength(), proto = radio.getReceivedProtocol();
@@ -108,18 +108,19 @@ void checkRadio() {
             auto phone = directory.phones[id];
             phone.code = code;
             bool ok = save(id, phone);
-            notice = ok ? String(phone.name) + " 已配对" : "配对保存失败";
+            notice = ok ? "Button paired" : "Could not save the pairing.";
+            if (ok) pairedName = phone.name;
             flash(ok);
             break;
         }
         case Action::Conflict:
-            notice = "该按钮已绑定，请按另一个按钮";
+            notice = "This button is already paired. Press a different one.";
             break;
         case Action::Ring:
             ring(id);
             break;
         default:
-            if (receiver.learning() >= 0) notice = "信号格式不符，需要 24 位协议 1";
+            if (receiver.learning() >= 0) notice = "Unsupported signal. Use a 24-bit protocol 1 button.";
             break;
     }
 }
@@ -151,6 +152,7 @@ void state() {
     doc["learning"] = receiver.learning();
     doc["seconds"] = (receiver.remaining(now) + 999) / 1000;
     doc["notice"] = notice;
+    if (!provisioning && notice == "Button paired") doc["pairedName"] = pairedName;
     doc["revision"] = revision;
     doc["limit"] = capacity;
     auto phones = doc.createNestedArray("phones");
@@ -171,61 +173,61 @@ void state() {
 }
 void change() {
     if (!authorized()) return;
-    if (server.header("X-Finder") != "1") return message(403, "请通过管理页操作");
+    if (server.header("X-Finder") != "1") return message(403, "Use the dashboard for this action.");
     const String op = server.arg("op");
     if (wifi.setupPage(server.client().localIP())) {
-        if (op != "wifi" && op != "scan") return message(409, "仅支持配网");
+        if (op != "wifi" && op != "scan") return message(409, "Only Wi-Fi setup is available.");
         String problem = wifi.request(op, server.arg("ssid"), server.arg("pass"));
         if (problem.length()) return message(400, problem);
-        return message(202, op == "wifi" ? "正在连接家庭 Wi-Fi" : "正在扫描附近网络");
+        return message(202, op == "wifi" ? "Connecting to Wi-Fi…" : "Scanning for networks…");
     }
-    if (server.arg("revision") != String(revision)) return message(409, "配置已更新，请刷新后重试");
+    if (server.arg("revision") != String(revision)) return message(409, "Settings changed. Refresh and try again.");
     if (op == "cancel") {
         receiver.cancel();
         notice = "";
-        return message(200, "已取消配对");
+        return message(200, "Pairing canceled.");
     }
-    if (receiver.learning() >= 0) return message(409, "请先结束配对");
+    if (receiver.learning() >= 0) return message(409, "Finish pairing first.");
     if (op == "add") {
         int id = directory.freeSlot();
-        if (id < 0) return message(409, "手机数量已达上限");
+        if (id < 0) return message(409, "Phone limit reached.");
         String name = server.arg("name"), key = server.arg("key");
         name.trim();
         key.trim();
         if (!name.length() || name.length() > 48 || !validKey(key.c_str()))
-            return message(400, "请填写手机名称和 Bark Key，不含网址");
+            return message(400, "Enter a phone name and Bark key without the URL.");
         for (const auto &p : directory.phones)
-            if (p.name[0] && (name == p.name || key == p.key)) return message(409, "名称或 Key 已存在");
+            if (p.name[0] && (name == p.name || key == p.key)) return message(409, "This name or key is already in use.");
         Phone phone = {};
         name.toCharArray(phone.name, sizeof(phone.name));
         key.toCharArray(phone.key, sizeof(phone.key));
-        if (!save(id, phone)) return message(500, "保存失败");
+        if (!save(id, phone)) return message(500, "Could not save changes.");
         notice = "";
-        return message(200, "已添加手机");
+        return message(200, "Phone added.");
     }
     String value = server.arg("id");
     int id = value.toInt();
     if (value != String(id) || id < 0 || id >= capacity || !directory.phones[id].name[0])
-        return message(404, "手机不存在");
-    if (activity[id].pending) return message(409, "请等待推送完成");
+        return message(404, "Phone not found.");
+    if (activity[id].pending) return message(409, "Wait for the current notification to finish.");
     if (op == "test") {
-        if (!ring(id)) return message(409, "请检查网络，或稍后重试");
-        return message(200, "正在请求 Bark");
+        if (!ring(id)) return message(409, "Check your network or try again later.");
+        return message(200, "Sending to Bark…");
     }
     if (op == "pair") {
         radio.resetAvailable();
-        if (!receiver.begin(directory, id, millis())) return message(409, "请先解绑");
+        if (!receiver.begin(directory, id, millis())) return message(409, "Unpair the current button first.");
         notice = "";
-        return message(200, "请按下要配对的按钮");
+        return message(200, "Press the button you want to pair.");
     }
-    if (op != "delete" && op != "unbind") return message(400, "未知操作");
+    if (op != "delete" && op != "unbind") return message(400, "Unknown action.");
     Phone updated = directory.phones[id];
     updated.code = 0;
     if (op == "delete") updated = {};
-    if (!save(id, updated)) return message(500, "保存失败");
+    if (!save(id, updated)) return message(500, "Could not save changes.");
     if (op == "delete") activity[id] = {};
     notice = "";
-    return message(200, op == "delete" ? "已删除手机" : "已解除绑定");
+    return message(200, op == "delete" ? "Phone deleted." : "Button unpaired.");
 }
 void startServices() {
     requests = xQueueCreate(capacity, sizeof(Job));

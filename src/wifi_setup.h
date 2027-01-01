@@ -65,6 +65,7 @@ class WifiSetup {
         count = 0;
         phase = Scanning;
         scanAttempts = 0;
+        scanResult = ESP_OK;
         scanDone = false;
         auto task = [](void *context) {
             auto &self = *static_cast<WifiSetup *>(context);
@@ -80,7 +81,7 @@ class WifiSetup {
         };
         if (xTaskCreate(task, "wifi-scan", 4096, this, 1, nullptr) != pdPASS) {
             phase = Ready;
-            error = "没有足够内存启动扫描，请手动输入网络名称。";
+            error = "Not enough memory to scan. Enter the network name manually.";
         }
     }
 
@@ -160,24 +161,23 @@ public:
             if (!scanDone.load()) return;
             phase = Ready;
             if (scanResult != ESP_OK) {
-                error = String("扫描失败（") + esp_err_to_name(scanResult) +
-                        "），请手动输入网络名称。";
+                error = "Scan failed. Enter the network name manually.";
             }
         } else if (phase == Joining) {
             if (hasIP() && WiFi.SSID() == candidate.ssid) {
                 if (prefs.putBytes("wifi", &candidate, sizeof(candidate)) != sizeof(candidate))
-                    return fail("无法保存网络，请重新尝试。");
+                    return fail("Could not save the network. Try again.");
                 success();
             } else if (elapsed >= 20000) {
                 switch (reason.load()) {
                     case WIFI_REASON_NO_AP_FOUND:
-                        return fail("没有找到这个网络。请确认路由器开启了 2.4 GHz，并将主机靠近路由器。");
+                        return fail("Network not found. Enable 2.4 GHz and move the hub closer to the router.");
                     case WIFI_REASON_AUTH_FAIL:
                     case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
                     case WIFI_REASON_HANDSHAKE_TIMEOUT:
-                        return fail("Wi-Fi 认证未通过，请核对密码和路由器加密设置。");
+                        return fail("Wi-Fi authentication failed. Check your password and router security settings.");
                     default:
-                        return fail("未能获取局域网 IP。请检查信号、密码和路由器的 DHCP 设置。");
+                        return fail("No IP address assigned. Check the signal, password and router DHCP settings.");
                 }
             }
         } else if (phase == Connected) {
@@ -202,16 +202,16 @@ public:
             recover = false;
             return "";
         }
-        if (phase == Connected || phase == Boot) return "主机不在配网模式";
-        if (phase == Joining || phase == Scanning) return "请等待当前操作完成";
+        if (phase == Connected || phase == Boot) return "The hub is outside setup mode.";
+        if (phase == Joining || phase == Scanning) return "Wait for the current operation to finish.";
         recover = false;
         if (op == "scan") {
             scan();
             return "";
         }
-        if (op != "wifi") return "未知操作";
+        if (op != "wifi") return "Unknown action.";
         if (!ssid.length() || ssid.length() > 32 || pass.length() > 63 ||
-            (pass.length() && pass.length() < 8)) return "请检查网络名称和密码长度";
+            (pass.length() && pass.length() < 8)) return "Check the network name and password lengths.";
         candidate = {};
         ssid.toCharArray(candidate.ssid, sizeof(candidate.ssid));
         pass.toCharArray(candidate.pass, sizeof(candidate.pass));
@@ -224,6 +224,7 @@ public:
         doc["phase"] = ok ? "connected" : phase == Scanning ? "scanning" :
                        waiting() || onlineMode() ? "joining" : phase == Failed ? "failed" : "ready";
         doc["error"] = error;
+        if (phase == Ready && scanResult != ESP_OK) doc["scanDetail"] = esp_err_to_name(scanResult);
         doc["ap"] = apName;
         if (ok) {
             doc["address"] = WiFi.localIP().toString();

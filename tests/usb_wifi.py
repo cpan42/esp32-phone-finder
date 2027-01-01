@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import wifi
 
-network = {"ssid": "家里+2.4G", "open": False, "rssi": -45}
+network = {"ssid": "Café+2.4G", "open": False, "rssi": -45}
 
 
 class Port:
@@ -21,7 +21,7 @@ class Port:
             {"phase": "scanning"},
             {"phase": "ready", "networks": [network]},
             {"phase": "joining"},
-            {"phase": "failed", "error": "认证未通过", "networks": [network]},
+            {"phase": "failed", "error": "Authentication failed", "networks": [network]},
             {"phase": "joining"},
             {"phase": "connected", "address": "192.0.2.42", "target": network["ssid"]},
         ])
@@ -45,26 +45,26 @@ with patch.object(wifi.time, "sleep"), patch("builtins.input", side_effect=["r",
     wifi.configure(port)
 assert [msg["op"] for msg in port.sent] == ["setup", "status", "scan", "status", "wifi", "status", "wifi", "status"]
 assert port.sent[-2] == {"op": "wifi", "ssid": network["ssid"], "pass": "good-example"}
-assert "认证未通过" in output.getvalue() and "http://192.0.2.42/" in output.getvalue()
+assert "Authentication failed" in output.getvalue() and "http://192.0.2.42/" in output.getvalue()
 assert not any(text in output.getvalue() for text in ["simulated-secret", "bad-example", "good-example"])
 print("USB Wi-Fi wizard test passed")
 
 # Old firmware reports a generic scan failure. Retry once and allow a Mac
 # remembered SSID to be submitted even when both scans failed.
 port = Port()
-failure = {"phase": "ready", "error": "扫描失败", "networks": []}
+failure = {"phase": "ready", "error": "Scan failed", "networks": []}
 port.replies = iter([failure, failure, {"phase": "joining"},
-                     {"phase": "connected", "target": "家里 + 2G", "address": "192.0.2.26"}])
+                     {"phase": "connected", "target": "Café + 2G", "address": "192.0.2.26"}])
 output = StringIO()
 with patch.object(wifi.time, "sleep"), patch.object(wifi.sys, "platform", "darwin"), \
         patch.object(wifi.subprocess, "check_output", side_effect=[
             "Hardware Port: Wi-Fi\nDevice: en1\n",
-            "Preferred networks on en1:\n\t家里 + 2G\n"]), \
+            "Preferred networks on en1:\n\tCafé + 2G\n"]), \
         patch("builtins.input", side_effect=["m", "1"]), \
         patch.object(wifi, "getpass", return_value="sample-only"), redirect_stdout(output):
     wifi.configure(port)
 assert [msg["op"] for msg in port.sent] == ["setup", "scan", "wifi", "status"]
-assert port.sent[2]["ssid"] == "家里 + 2G"
+assert port.sent[2]["ssid"] == "Café + 2G"
 assert "sample-only" not in output.getvalue() and "192.0.2.26" in output.getvalue()
 
 # After firmware-level retries, don't loop. Manual entry also works for visible networks.

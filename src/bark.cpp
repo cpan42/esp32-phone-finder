@@ -19,7 +19,7 @@ inline esp_err_t collect(esp_http_client_event_t *event) {
     }
     return ESP_OK;
 }
-// "找手机/我在这里" encoded as two UTF-8 URL path segments.
+// Keep the original Chinese alert title and body as two URL-encoded UTF-8 segments.
 int send(const char *key) {
     char url[256];
     snprintf(url, sizeof(url), "https://api.day.app/%s/", key);

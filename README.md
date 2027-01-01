@@ -1,4 +1,9 @@
-# ESP32 Phone Finder · 寻机
+<p align="center">
+  <img src="assets/icon.svg" width="112" height="112" alt="寻机">
+</p>
+
+<h1 align="center">ESP32 Phone Finder · 寻机</h1>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 
 把按钮贴在冰箱门边。找不到手机时按一下，已绑定的 iPhone 就会收到 Bark 重要警告。按钮用纽扣电池，只有接收主机需要常供电和 Wi-Fi。日常使用无需打开网页或保持电脑在线。
 
@@ -15,6 +20,10 @@
 **仍待验证**　两部手机分别绑定、路由器重启后的恢复、长期运行和新版板载 Wi-Fi 扫描。旧版扫描曾失败，已用 macOS 的已存网络列表配网成功。
 
 [烧录并连接](#烧录并连接) · [配对和使用](#配对和使用) · [排查问题](#排查问题) · [路线图](ROADMAP.md)
+
+**界面语言**　配网页和管理页右上角可切换中文和英文。首次访问时，英文浏览器显示英文，其他浏览器默认显示中文。浏览器按访问地址记住选择。命令行提示使用英文，手机收到的 Bark 通知仍为「找手机 / 我在这里」。
+
+**已有设备升级**　通过 USB 运行 `bash scripts/flash.sh` 并刷新管理页。页面随固件更新，正常烧录会保留已保存的 Wi-Fi、手机与按钮绑定。
 
 ## 硬件
 
@@ -121,7 +130,7 @@ python3 -B tests/diagnose.py
 bash scripts/flash.sh --build-only
 ```
 
-模拟测试需要 C++11 和 Node.js 22，固件构建需要 Python 3 与 PlatformIO。管理页源码在 `web/index.html`，编译时自动嵌入固件，无需单独上传文件系统。构建目标为 `m5stack-atom`。配置和运行时状态由 Arduino 主循环管理，独立任务串行发送 Bark 请求。
+模拟测试需要 C++11 和 Node.js 22，固件构建需要 Python 3 与 PlatformIO。管理页源码在 `web/index.html`。英文原文对应的中文翻译在 `web/zh.json`，固件返回的提示也使用同一份翻译。构建时 `scripts/embed.py` 把页面、翻译和 `assets/icon.svg` 一起嵌入固件，无需单独上传文件系统。构建目标为 `m5stack-atom`。配置和运行时状态由 Arduino 主循环管理，独立任务串行发送 Bark 请求。
 
 ## 许可证
 

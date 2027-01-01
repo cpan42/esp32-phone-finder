@@ -29,7 +29,7 @@ def wait_state(port, initial=None, timeout=32):
             return state
         time.sleep(0.6)
         state = exchange(port, "status")
-    raise TimeoutError("主机没有返回结果。请检查串口，并确认已烧录支持 USB 配网的固件。")
+    raise TimeoutError("No reply. Check the serial port and confirm the firmware supports USB setup.")
 
 
 def printable(value):
@@ -58,7 +58,7 @@ def mac_networks():
 
 
 def configure(port):
-    print("正在等待 ESP32 启动，并检查已保存的 Wi-Fi…", flush=True)
+    print("Waiting for the ESP32 to start and check its saved network…", flush=True)
     time.sleep(3)
     state = None
     for _ in range(4):
@@ -66,39 +66,41 @@ def configure(port):
         if state:
             break
     if not state:
-        raise TimeoutError("未收到配网响应。请确认固件已更新，并关闭其他串口监视器。")
+        raise TimeoutError("No setup response. Check the firmware version and close other serial monitors.")
     # Older firmware starts scanning immediately after disconnecting from a saved
     # network. Retry that specific failure without requiring another upload.
     state = wait_state(port, state)
     if (state.get("phase") == "ready" and not state.get("networks")
             and state.get("error") and not state.get("scanAttempts")):
-        print("首次扫描未完成，稍后自动重试…", flush=True)
+        print("First scan failed. Retrying shortly…", flush=True)
         time.sleep(1.5)
         state = exchange(port, "scan")
     remembered = []
     while True:
         state = wait_state(port, state)
         if state.get("phase") == "connected" and state.get("address"):
-            print("已连接", printable(state["target"]))
-            print("管理页  http://" + state["address"] + "/")
-            print("用户名 admin，使用原设备密码。请保持主机供电。")
+            print("Connected to", printable(state["target"]))
+            print("Dashboard  http://" + state["address"] + "/")
+            print("Sign in as admin with the device password. Keep the hub powered.")
             return
         for field in ("problem", "error"):
             if state.get(field):
                 print(state[field])
+        if state.get("scanDetail"):
+            print(state["scanDetail"])
         networks = state.get("networks", []) or remembered
         if remembered and networks is remembered:
-            print("\nMac 记住的网络（不代表主机能收到，请选支持 2.4 GHz 的网络）")
+            print("\nSaved networks on this Mac. Choose a nearby network that supports 2.4 GHz.")
         else:
-            print("\nESP32 附近的 2.4 GHz 网络")
+            print("\nNearby 2.4 GHz networks detected by the ESP32")
         for idx, item in enumerate(networks, 1):
             signal = f"  {item['rssi']} dBm" if "rssi" in item else ""
             print(f"{idx:2}. {printable(item['ssid'])}{signal}")
         if not networks:
-            print("没有可选网络。可输入 h 手动填写 2.4 GHz 网络名称。")
+            print("No networks found. Enter h to type a 2.4 GHz network name.")
             if sys.platform == "darwin":
-                print("也可输入 m 从这台 Mac 记住的 Wi-Fi 名称中选择。")
-        choice = input("输入网络编号，r 重新扫描，h 手动输入，q 退出 > ").strip().lower()
+                print("Enter m to choose from networks saved on this Mac.")
+        choice = input("Network number, r to rescan, h for manual entry, q to quit > ").strip().lower()
         if choice == "q":
             return
         if choice == "r":
@@ -108,19 +110,19 @@ def configure(port):
         if choice == "m" and sys.platform == "darwin" and not networks:
             remembered = mac_networks()
             if not remembered:
-                print("无法读取 Mac 的已存网络名称，请使用 h。")
+                print("Could not read saved networks on this Mac. Use h for manual entry.")
             continue
         if choice == "h":
-            name = input("网络名称 > ")
+            name = input("Network name > ")
             opened = False
         elif choice.isdecimal() and 1 <= int(choice) <= len(networks):
             item = networks[int(choice) - 1]
             name, opened = item["ssid"], item["open"]
         else:
-            print("请选择列表中的编号。")
+            print("Choose a number from the list.")
             continue
-        password = "" if opened else getpass("Wi-Fi 密码（输入不显示，开放网络可留空）> ")
-        print("正在连接，等待路由器分配 IP…", flush=True)
+        password = "" if opened else getpass("Wi-Fi password (hidden, leave blank for an open network) > ")
+        print("Connecting and waiting for an IP address…", flush=True)
         state = exchange(port, "wifi", ssid=name, **{"pass": password})
         del password
 
@@ -136,6 +138,6 @@ if __name__ == "__main__":
                 usb.open()
             configure(usb)
     except (OSError, TimeoutError, serial.SerialException) as exc:
-        sys.exit(f"配网未完成。请先关闭串口监视器。{exc}")
+        sys.exit(f"Setup incomplete. Close any other serial monitor. {exc}")
     except (EOFError, KeyboardInterrupt):
-        sys.exit("已退出配网。")
+        sys.exit("Setup canceled.")
