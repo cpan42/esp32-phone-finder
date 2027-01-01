@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ -z "${PLATFORMIO_CORE_DIR:-}" && -d .pio/core/packages ]]; then
+    export PLATFORMIO_CORE_DIR="$PWD/.pio/core"
+fi
 if command -v pio >/dev/null; then
     pio_cmd=pio
 else
