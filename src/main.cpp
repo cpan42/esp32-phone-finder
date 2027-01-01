@@ -9,6 +9,7 @@
 #include <esp_timer.h>
 #include "bark.h"
 #include "finder.h"
+#include "wifi_setup.h"
 #include "ui.generated.h"
 
 namespace {
@@ -20,17 +21,13 @@ Adafruit_NeoPixel led(1, ledPin, NEO_GRB + NEO_KHZ800);
 RCSwitch radio;
 Directory directory = {};
 Receiver receiver;
-String password, apName, notice;
-bool provisioning = false;
-uint32_t restartAt = 0, revision = 1;
+String password, notice;
+WifiSetup wifi(prefs);
+uint32_t revision = 1;
 uint32_t lastSignal = 0, lastFlash = 0;
 bool heard = false;
 uint32_t flashColor = 0;
 
-struct Network {
-    char ssid[33];
-    char pass[64];
-};
 struct Job {
     int id;
     char key[81];
@@ -55,7 +52,7 @@ void updateLed(uint32_t now) {
     uint32_t color = 0;
     if (now - lastFlash < 900 && flashColor) color = flashColor;
     else if (receiver.learning() >= 0) color = (now / 180 % 2) ? led.Color(0, 7, 30) : 0;
-    else if (provisioning) color = led.Color(0, 5, 16);
+    else if (!wifi.onlineMode() && !wifi.waiting()) color = led.Color(0, 5, 16);
     else if (!WiFi.isConnected()) color = (now / 500 % 2) ? led.Color(20, 5, 0) : 0;
     else color = led.Color(0, 2, 1);
     if (led.getPixelColor(0) != color) {
@@ -140,11 +137,13 @@ void message(int status, const String &text) {
 }
 void state() {
     if (!authorized()) return;
-    DynamicJsonDocument doc(4096);
+    const bool provisioning = wifi.setupPage(server.client().localIP());
+    DynamicJsonDocument doc(6144);
+    if (provisioning) wifi.describe(doc);
     const uint32_t now = millis();
     doc["setup"] = provisioning;
     doc["online"] = WiFi.isConnected();
-    doc["ssid"] = provisioning ? apName : WiFi.SSID();
+    doc["ssid"] = provisioning ? WiFi.softAPSSID() : WiFi.SSID();
     doc["ip"] = (provisioning ? WiFi.softAPIP() : WiFi.localIP()).toString();
     doc["rssi"] = WiFi.isConnected() ? WiFi.RSSI() : 0;
     doc["uptime"] = esp_timer_get_time() / 1000000;
@@ -174,18 +173,11 @@ void change() {
     if (!authorized()) return;
     if (server.header("X-Finder") != "1") return message(403, "请通过管理页操作");
     const String op = server.arg("op");
-    if (provisioning) {
-        if (op != "wifi" || restartAt) return message(409, "仅支持配网");
-        String ssid = server.arg("ssid"), pass = server.arg("pass");
-        if (!ssid.length() || ssid.length() > 32 || pass.length() > 63 ||
-            (pass.length() > 0 && pass.length() < 8)) return message(400, "请检查网络名称和密码长度");
-        Network wifi = {};
-        ssid.toCharArray(wifi.ssid, sizeof(wifi.ssid));
-        pass.toCharArray(wifi.pass, sizeof(wifi.pass));
-        if (prefs.putBytes("wifi", &wifi, sizeof(wifi)) != sizeof(wifi))
-            return message(500, "保存失败");
-        restartAt = millis() + 1500;
-        return message(200, "网络已保存");
+    if (wifi.setupPage(server.client().localIP())) {
+        if (op != "wifi" && op != "scan") return message(409, "仅支持配网");
+        String problem = wifi.request(op, server.arg("ssid"), server.arg("pass"));
+        if (problem.length()) return message(400, problem);
+        return message(202, op == "wifi" ? "正在连接家庭 Wi-Fi" : "正在扫描附近网络");
     }
     if (server.arg("revision") != String(revision)) return message(409, "配置已更新，请刷新后重试");
     if (op == "cancel") {
@@ -235,19 +227,19 @@ void change() {
     notice = "";
     return message(200, op == "delete" ? "已删除手机" : "已解除绑定");
 }
-void startAP() {
-    provisioning = true;
-    WiFi.mode(WIFI_AP);
-    apName = "Finder-" + String(uint32_t(ESP.getEfuseMac() >> 32), HEX);
-    if (!WiFi.softAP(apName.c_str(), password.c_str())) {
-        Serial.println("AP failed");
-        return;
-    }
-    Serial.printf("Join %s and open http://192.168.4.1/\n", apName.c_str());
+void startServices() {
+    requests = xQueueCreate(capacity, sizeof(Job));
+    results = xQueueCreate(capacity, sizeof(Result));
+    if (!requests || !results || xTaskCreate(worker, "bark", 12288, nullptr, 1, nullptr) != pdPASS)
+        abort();
+    pinMode(rfPin, INPUT);
+    radio.enableReceive(digitalPinToInterrupt(rfPin));
 }
+
 }  // namespace
 
 void setup() {
+    Serial.setRxBufferSize(1024);
     Serial.begin(115200);
     pinMode(buttonPin, INPUT);
     led.begin();
@@ -255,6 +247,7 @@ void setup() {
     led.show();
     if (!prefs.begin("finder", false)) abort();
     WiFi.persistent(false);
+    WiFi.setHostname("phone-finder");
     WiFi.mode(WIFI_STA);  // Enable the radio before generating the initial password.
     password = prefs.getString("admin", "");
     if (password.length() == 0) {
@@ -266,21 +259,7 @@ void setup() {
     Serial.printf("\nAdmin: admin   Device password: %s\n", password.c_str());
     if (prefs.getBytesLength("phones") == sizeof(directory))
         prefs.getBytes("phones", &directory, sizeof(directory));
-    Network wifi = {};
-    if (digitalRead(buttonPin) == LOW || prefs.getBytesLength("wifi") != sizeof(wifi) ||
-        prefs.getBytes("wifi", &wifi, sizeof(wifi)) != sizeof(wifi)) {
-        startAP();
-    } else {
-        WiFi.setHostname("phone-finder");
-        WiFi.setAutoReconnect(true);
-        WiFi.begin(wifi.ssid, wifi.pass);
-        requests = xQueueCreate(capacity, sizeof(Job));
-        results = xQueueCreate(capacity, sizeof(Result));
-        if (!requests || !results || xTaskCreate(worker, "bark", 12288, nullptr, 1, nullptr) != pdPASS)
-            abort();
-        pinMode(rfPin, INPUT);
-        radio.enableReceive(digitalPinToInterrupt(rfPin));
-    }
+    wifi.begin(digitalRead(buttonPin) == LOW);
     const char *headers[] = {"X-Finder"};
     server.collectHeaders(headers, 1);
     server.on("/", HTTP_GET, []() {
@@ -292,19 +271,17 @@ void setup() {
 }
 void loop() {
     static bool connected = false;
-    static uint32_t retry = 0;
+    wifi.tick();
+    wifi.serialInput();
     const uint32_t now = millis();
-    if (!provisioning) {
+    if (wifi.onlineMode()) {
+        if (!requests) startServices();
         if (WiFi.isConnected() != connected) {
             connected = WiFi.isConnected();
             if (connected) {
                 MDNS.begin("phone-finder");
                 Serial.printf("http://phone-finder.local/ or http://%s/\n", WiFi.localIP().toString().c_str());
             } else MDNS.end();
-        }
-        if (!connected && now - retry > 15000) {
-            WiFi.reconnect();
-            retry = now;
         }
         Result r;
         while (xQueueReceive(results, &r, 0) == pdTRUE) {
@@ -315,6 +292,5 @@ void loop() {
     }
     updateLed(millis());
     server.handleClient();
-    if (restartAt && int32_t(millis() - restartAt) >= 0) ESP.restart();
     delay(2);
 }

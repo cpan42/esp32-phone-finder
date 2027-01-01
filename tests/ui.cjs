@@ -11,16 +11,17 @@ function element() {
     querySelector(key){return nodes[key]??=element()},
     querySelectorAll(){return []},
     replaceChildren(){this.children=[]},
-    append(child){this.children.push(child)},
+    append(...children){this.children.push(...children)},
+    focus(){}, setAttribute(name,value){this[name]=value},
     reset(){}, showModal(){this.open=true}, close(){this.open=false}
   }
 }
 const elements = Object.fromEntries([...html.matchAll(/ id="(\w+)"/g)].map(m=>[m[1],element()]))
 elements.card.content={firstElementChild:{cloneNode:element}}
-const state={setup:true,online:false,learning:-1,phones:[],revision:1,limit:8,rf:-1}
+const state={setup:true,phase:'scanning',online:false,learning:-1,phones:[],revision:1,limit:8,rf:-1}
 let request
 const ctx=vm.createContext({
-  document:{getElementById:id=>elements[id]},
+  document:{getElementById:id=>elements[id],createElement:element},
   fetch:async(url,opts)=>{
     if(url==='/api/state') return {ok:true,json:async()=>state}
     assert.equal(url,'/api/change')
@@ -33,6 +34,39 @@ vm.runInContext(script, ctx)
 async function test(){
   await ctx.poll()
   assert.equal(elements.wifi.hidden,false)
+  const network = {ssid:'书房 + 2.4G',rssi:-47,open:false}
+  Object.assign(state,{phase:'scanning',networks:[]})
+  ctx.render(state)
+  assert.equal(elements.rescan.disabled,true)
+  assert.equal(elements.nearby.children.length,0)
+  state.phase='ready'
+  ctx.render(state)
+  assert.match(elements.nearby.children[0].textContent,/未发现网络/)
+  state.networks=[network]
+  ctx.render(state)
+  elements.nearby.children[0].onclick()
+  assert.equal(elements.wifiPass.required,true)
+  elements.wifiPass.value='sample-only'
+  ctx.render(state)
+  assert.equal(elements.wifiPass.value,'sample-only')
+  state.phase='joining'
+  ctx.render(state)
+  assert.equal(elements.saved.hidden,true)
+  assert.equal(elements.network.hidden,true)
+  state.phase='failed'
+  state.error='认证未通过'
+  ctx.render(state)
+  assert.equal(elements.network.hidden,false)
+  assert.equal(elements.wifiError.textContent,state.error)
+  assert.equal(elements.wifiPass.value,'sample-only')
+  state.phase='connected'
+  state.error=''
+  state.address='192.0.2.17'
+  state.target=network.ssid
+  ctx.render(state)
+  assert.equal(elements.saved.hidden,false)
+  assert.equal(elements.direct.href,'http://192.0.2.17/')
+  assert.equal(elements.wifiPass.value,'')
   Object.assign(state,{setup:false,online:true,ssid:'Test',ip:'192.0.2.1',uptime:200})
   ctx.render(state)
   assert.equal(elements.empty.hidden,false)

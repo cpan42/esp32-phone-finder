@@ -30,6 +30,22 @@ dialog,#wifi{color:#17253b;width:min(420px,92vw);margin:auto}dialog::backdrop{ba
 footer{padding:26px 0 40px;text-align:center}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#17263d;color:white;border-radius:14px;padding:12px 18px;min-width:200px;text-align:center;z-index:3}
 [hidden]{display:none!important}
 @media(max-width:680px){#list{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}header{height:68px}.panel,article{padding:20px}.metrics b{font-size:15px}.heading{margin-top:24px}.brand{font-size:18px}}
+#wifi h1{margin-bottom:6px}
+#wifi .row{margin-top:12px}
+#nearby{display:grid;gap:6px;margin:6px 0 10px}
+#nearby button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border:1px solid transparent;background:#f5f7fb;font-size:15px}
+#nearby button span{overflow-wrap:anywhere;white-space:pre-wrap}
+#nearby small{flex-shrink:0}
+#nearby button[aria-pressed=true]{background:#edf4ff;color:#1548a5;border-color:#225bc4}
+#wifi .primary{display:block;text-align:center;border-radius:12px;padding:13px;width:100%;text-decoration:none;font-size:16px}
+#wifi .plain{padding:5px 0;color:#225bc4}
+#wifiError,#progress,#saved{margin-top:16px;overflow-wrap:anywhere}
+#wifiError{border-left:3px solid #d55b30;padding:10px 12px;background:#fff4ed;color:#922e12}
+#progress{color:#225bc4}
+#saved a{display:block;margin:14px 0}
+#passwordBox{display:flex;gap:8px;align-items:center}
+#passwordBox input{flex:1;min-width:0}
+#passwordBox button{flex-shrink:0}
 </style>
 <header>
   <div class="brand"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16"/></svg>寻机</div>
@@ -39,14 +55,27 @@ footer{padding:26px 0 40px;text-align:center}#toast{position:fixed;bottom:24px;l
 <p id="lost" hidden>无法连接主机，正在重试。请检查与主机的网络连接。</p>
 <p id="loading">正在连接主机…</p>
 <article id="wifi" hidden>
-  <h1>连接家庭 Wi-Fi</h1>
-  <p class="sub">请选择 2.4 GHz 网络。保存后主机会重启。</p>
+  <h1 id="wifiTitle">连接家庭 Wi-Fi</h1>
+  <p class="sub" id="wifiIntro">请保持手机连接主机热点，直到主机获得 IP。</p>
+  <p id="progress" role="status" hidden></p>
+  <p id="wifiError" role="alert" hidden></p>
   <form id="network">
-    <label>网络名称<input required name="ssid" maxlength="32" autocapitalize="off" autocomplete="off"></label>
-    <label>Wi-Fi 密码<input name="pass" type="password" minlength="8" maxlength="63" autocomplete="off" placeholder="开放网络可留空"></label>
-    <button class="primary">保存并重启</button>
+    <div class="row"><b>附近的 2.4 GHz 网络</b><button type="button" class="plain" id="rescan">重新扫描</button></div>
+    <div id="nearby"></div>
+    <button class="plain" type="button" id="other">其他网络…</button>
+    <label id="custom" hidden>网络名称<input id="customName" maxlength="32" autocapitalize="off" autocorrect="off" autocomplete="off"></label>
+    <div id="credentials" hidden>
+      <label id="secret">Wi-Fi 密码<span id="passwordBox"><input id="wifiPass" name="pass" type="password" minlength="8" maxlength="63" autocomplete="off"><button id="reveal" class="plain" type="button">显示</button></span></label>
+      <button class="primary" id="join">连接 Wi-Fi</button>
+    </div>
   </form>
-  <p id="saved" hidden>请将手机连回家庭 Wi-Fi，再打开 <a href="http://phone-finder.local/">phone-finder.local</a>。如果主机无法联网，按住主机正面按钮重新上电即可再次配网。</p>
+  <div id="saved" hidden>
+    <p id="connectedTo"></p>
+    <p>请将手机连回同一个家庭网络，然后打开下方地址。</p>
+    <a id="direct" class="primary"></a>
+    <small>备用地址</small>
+    <a href="http://phone-finder.local/">phone-finder.local</a>
+  </div>
 </article>
 <div id="home" hidden>
   <section class="panel">
@@ -94,12 +123,71 @@ const $=id=>document.getElementById(id)
 let current, timer, hideTimer, busy=false, stopped=false, version=0, signature=''
 const age=s=>s<60?s+' 秒':s<3600?Math.floor(s/60)+' 分钟':s<86400?Math.floor(s/3600)+' 小时':Math.floor(s/86400)+' 天'
 const result=p=>p.pending?'正在推送…':!p.result?'暂无推送记录':(p.result===200?'Bark 已受理':({'-1':'网络或 TLS 失败','-2':'Bark 响应异常','-3':'Wi-Fi 断开','-4':'队列已满'}[p.result]||'HTTP '+p.result))+' · '+age(p.age)+'前'
+let selected=null, scanKey=null
+function choose(item){
+  selected=item
+  $('custom').hidden=!!item
+  $('customName').required=!item
+  $('credentials').hidden=false
+  $('secret').hidden=!!item?.open
+  $('wifiPass').value=''
+  $('wifiPass').required=!!item&&!item.open
+  $('wifiPass').type='password'
+  $('reveal').textContent='显示'
+  for(const button of $('nearby').children)
+    button.setAttribute('aria-pressed',String(button.dataset.ssid===item?.ssid))
+  if(!item)$('customName').focus()
+}
+function renderSetup(s){
+  const done=s.phase==='connected'&&!!s.address
+  const joining=s.phase==='joining', scanning=s.phase==='scanning'
+  $('network').hidden=done||joining
+  $('saved').hidden=!done
+  $('wifiTitle').textContent=done?'主机已连上 Wi-Fi':'连接家庭 Wi-Fi'
+  $('wifiIntro').hidden=done
+  $('wifiError').hidden=!s.error
+  $('wifiError').textContent=s.error||''
+  $('progress').hidden=!joining&&!scanning
+  $('progress').textContent=joining?'正在连接「'+s.target+'」，等待路由器分配 IP…':'主机正在扫描附近的网络…'
+  $('rescan').disabled=$('join').disabled=scanning||joining
+  if(done){
+    $('wifiPass').value=''
+    $('connectedTo').textContent='已连接「'+s.target+'」。'
+    $('direct').textContent='http://'+s.address+'/'
+    $('direct').href=$('direct').textContent
+    stopped=true
+    return
+  }
+  const networks=s.networks||[]
+  const key=JSON.stringify([scanning,networks])
+  if(joining||key===scanKey)return
+  scanKey=key
+  $('nearby').replaceChildren()
+  for(const item of networks){
+    const button=document.createElement('button')
+    button.type='button'
+    button.dataset.ssid=item.ssid
+    button.setAttribute('aria-pressed',String(item.ssid===selected?.ssid))
+    const name=document.createElement('span'), strength=document.createElement('small')
+    name.textContent=item.ssid
+    strength.textContent=(item.open?'开放 · ':'')+(item.rssi>=-60?'信号强':item.rssi>=-75?'信号中':'信号弱')
+    button.append(name,strength)
+    button.onclick=()=>choose(item)
+    $('nearby').append(button)
+  }
+  if(!networks.length&&!scanning){
+    const tip=document.createElement('p')
+    tip.className='sub'
+    tip.textContent='未发现网络。请靠近路由器重试，或选择其他网络。'
+    $('nearby').append(tip)
+  }
+}
 function render(s){
   current=s
   $('lost').hidden=$('loading').hidden=true
   $('wifi').hidden=!s.setup
   $('home').hidden=s.setup
-  if(s.setup)return
+  if(s.setup)return renderSetup(s)
   const learning=s.learning>=0
   $('online').textContent=s.online?'Wi-Fi 已连接':'离线'
   $('online').classList.toggle('off',!s.online)
@@ -150,9 +238,11 @@ async function poll(){
     const s=await response.json()
     if(token===version)render(s)
   }catch{
-    if(token===version){$('lost').hidden=false;$('loading').hidden=true;$('home').inert=true}
+    if(token===version){
+      if(current?.setup)$('lost').textContent='与主机失去连接。请确认手机仍连接 '+current.ap+' 热点。若主机已亮绿灯，请查看串口中的 IP。'
+      $('lost').hidden=false;$('loading').hidden=true;$('home').inert=true}
   }finally{
-    if(token===version&&!stopped){$('home').inert=!$('lost').hidden;timer=setTimeout(poll,current?.learning>=0?750:3000)}
+    if(token===version&&!stopped){$('home').inert=!$('lost').hidden;timer=setTimeout(poll,current?.setup||current?.learning>=0?900:3000)}
   }
 }
 async function change(op,args={}){
@@ -166,13 +256,9 @@ async function change(op,args={}){
     const text=await response.text()
     if(!response.ok)throw Error(text||'操作失败')
     if(op==='add')$('modal').close()
-    if(op==='wifi'){
-      stopped=true
-      $('network').reset()
-      $('network').hidden=true
-      $('saved').hidden=false
-    }
-    toast(text)
+    if(op==='wifi')renderSetup({phase:'joining',target:args.ssid})
+    else if(op==='scan')renderSetup({phase:'scanning'})
+    else toast(text)
   }catch(e){
     const msg=e.message||'主机未响应'
     if($('modal').open)$('error').textContent=msg
@@ -194,9 +280,26 @@ $('list').onclick=e=>{
   const question={delete:'删除手机及其按钮绑定',unbind:'解除无线按钮绑定',test:'发送重要警告，手机可能以最大音量响铃'}[op]
   if(!question||confirm('「'+name+'」'+question+'？'))change(op,{id})
 }
-for(const [form,op] of [['network','wifi'],['device','add']]){
-  $(form).onsubmit=e=>{e.preventDefault();change(op,Object.fromEntries(new FormData(e.target)))}
+$('rescan').onclick=()=>{
+  if(busy)return
+  selected=null
+  $('credentials').hidden=$('custom').hidden=true
+  $('customName').required=$('wifiPass').required=false
+  $('wifiPass').value=''
+  scanKey=null
+  change('scan')
 }
+$('other').onclick=()=>choose(null)
+$('reveal').onclick=()=>{
+  const show=$('wifiPass').type==='password'
+  $('wifiPass').type=show?'text':'password'
+  $('reveal').textContent=show?'隐藏':'显示'
+}
+$('network').onsubmit=e=>{
+  e.preventDefault()
+  change('wifi',{ssid:selected?.ssid??$('customName').value,pass:$('wifiPass').value})
+}
+$('device').onsubmit=e=>{e.preventDefault();change('add',Object.fromEntries(new FormData(e.target)))}
 poll()
 </script>
 </html>

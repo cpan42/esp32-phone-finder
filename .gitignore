@@ -1,5 +1,6 @@
 .pio/
 .venv/
+__pycache__/
 .vscode/
 .DS_Store
 .env*
